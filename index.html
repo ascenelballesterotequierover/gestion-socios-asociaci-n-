@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión Asociación | NFC y Base de Datos</title>
+    <style>
+        :root { --primary: #2563eb; --success: #16a34a; --danger: #dc2626; --dark: #1e293b; --bg: #f8fafc; }
+        
+        body { font-family: 'Segoe UI', system-ui, sans-serif; margin: 0; background-color: var(--bg); color: var(--dark); }
+        
+        /* PANTALLA DE LOGIN */
+        #login-screen { position: fixed; inset: 0; background: var(--dark); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; }
+        .login-card { background: #334155; padding: 40px; border-radius: 20px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.5); width: 90%; max-width: 350px; }
+        .logo-login { max-width: 150px; margin-bottom: 20px; filter: drop-shadow(0 0 10px rgba(255,255,255,0.1)); }
+
+        /* INTERFAZ PRINCIPAL */
+        .overlay { display: none; min-height: 100vh; flex-direction: column; }
+        
+        header { background: white; padding: 15px 20px; display: flex; align-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.05); gap: 15px; }
+        .logo-header { height: 50px; width: auto; }
+        h1 { margin: 0; font-size: 1.2rem; color: var(--dark); }
+
+        /* NAVEGACIÓN */
+        nav { background: var(--dark); padding: 10px; display: flex; justify-content: center; gap: 10px; position: sticky; top: 0; z-index: 100; overflow-x: auto; }
+        nav button { background: transparent; color: #cbd5e1; border: none; padding: 10px 15px; border-radius: 8px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: 0.3s; }
+        nav button.active { background: var(--primary); color: white; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3); }
+        nav button:hover:not(.active) { background: rgba(255,255,255,0.1); }
+
+        /* CONTENEDOR */
+        .container { max-width: 1200px; margin: 20px auto; padding: 0 15px; }
+        
+        /* TARJETAS Y FORMULARIOS */
+        .card { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); margin-bottom: 20px; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px; }
+        .form-group label { display: block; font-size: 0.85rem; font-weight: 700; color: #64748b; margin-bottom: 5px; text-transform: uppercase; }
+        .form-group input { width: 100%; padding: 12px; border: 2px solid #e2e8f0; border-radius: 8px; outline: none; transition: 0.3s; box-sizing: border-box; }
+        .form-group input:focus { border-color: var(--primary); }
+
+        /* TABLAS */
+        .table-responsive { overflow-x: auto; border-radius: 10px; border: 1px solid #e2e8f0; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; background: white; }
+        th { background: #f1f5f9; color: #475569; font-weight: 700; text-align: left; padding: 12px 15px; white-space: nowrap; }
+        td { padding: 12px 15px; border-bottom: 1px solid #f1f5f9; color: #334155; }
+        tr:last-child td { border-bottom: none; }
+        
+        /* BADGES Y BOTONES */
+        .badge { padding: 5px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 800; display: inline-block; }
+        .bg-si { background: #dcfce7; color: #166534; }
+        .bg-no { background: #fee2e2; color: #991b1b; }
+        
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 10px; font-weight: 700; cursor: pointer; transition: 0.2s; font-size: 1rem; margin-top: 15px; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-sm { width: auto; padding: 6px 12px; font-size: 0.8rem; margin: 0; }
+
+        /* PESTAÑAS Y ESCÁNER */
+        .tab-content { display: none; animation: fadeIn 0.4s; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .scanner-status { width: 120px; height: 120px; background: #e2e8f0; border-radius: 50%; margin: 30px auto; display: flex; align-items: center; justify-content: center; font-size: 3rem; transition: 0.3s; border: 5px solid white; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .scanner-ok { background: var(--success); color: white; box-shadow: 0 0 30px var(--success); }
+        .scanner-error { background: var(--danger); color: white; box-shadow: 0 0 30px var(--danger); }
+    </style>
+</head>
+<body>
+
+<div id="login-screen">
+    <div class="login-card">
+        <img src="logo_asc_vect.svg" alt="Logo Asociación" class="logo-login">
+        <h2 style="margin-top:0">Acceso Privado</h2>
+        <input type="password" id="passInput" placeholder="Contraseña" style="width:100%; padding:12px; border-radius:8px; border:none; margin-bottom:15px; text-align:center;">
+        <button onclick="checkLogin()" class="btn btn-primary">ENTRAR</button>
+    </div>
+</div>
+
+<div class="overlay" id="app">
+    <header>
+        <img src="logo_asc_vect.svg" alt="Logo" class="logo-header">
+        <h1>Panel de Gestión</h1>
+    </header>
+
+    <nav>
+        <button onclick="switchTab('listado')" id="nav-listado" class="active">LISTADO SOCIOS</button>
+        <button onclick="switchTab('registro')" id="nav-registro">NUEVO SOCIO</button>
+        <button onclick="switchTab('nfc')" id="nav-nfc">LEER NFC</button>
+        <button onclick="fetchData()" style="background:#0ea5e9; color:white;">🔄</button>
+    </nav>
+
+    <div class="container">
+        
+        <div id="listado" class="tab-content active">
+            <div class="card">
+                <h3>Base de Datos (Tiempo Real)</h3>
+                <div class="table-responsive">
+                    <table id="mainTable">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Nombre Completo</th>
+                                <th>Renovado 2026</th>
+                                <th>Acción</th>
+                                <th>Nacimiento</th>
+                                <th>Dirección</th>
+                                <th>Email</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBody">
+                            <tr><td colspan="7" style="text-align:center">Cargando datos...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="registro" class="tab-content">
+            <div class="card">
+                <h3>Alta de Nuevo Socio</h3>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>ID SUGERIDO</label>
+                        <input type="text" id="regID" readonly style="background:#f1f5f9; font-weight:bold; color:var(--primary);">
+                    </div>
+                    <div class="form-group">
+                        <label>Nombre</label>
+                        <input type="text" id="regNombre">
+                    </div>
+                    <div class="form-group">
+                        <label>Apellidos</label>
+                        <input type="text" id="regApellidos">
+                    </div>
+                    <div class="form-group">
+                        <label>Fecha Nacimiento</label>
+                        <input type="date" id="regNacimiento">
+                    </div>
+                    <div class="form-group">
+                        <label>Dirección</label>
+                        <input type="text" id="regDireccion">
+                    </div>
+                    <div class="form-group">
+                        <label>Email</label>
+                        <input type="email" id="regEmail">
+                    </div>
+                </div>
+                <button onclick="registrarSocio()" id="btnRegistrar" class="btn btn-success">GUARDAR EN BASE DE DATOS</button>
+            </div>
+        </div>
+
+        <div id="nfc" class="tab-content">
+            <div class="card" style="text-align: center;">
+                <h3>Control de Acceso (NFC)</h3>
+                <p style="color:#64748b">Pase la tarjeta por el lector o escriba el ID</p>
+                
+                <div id="scannerIcon" class="scanner-status">📡</div>
+                
+                <h2 id="nfcName" style="margin: 10px 0; font-size: 1.5rem;">Esperando...</h2>
+                <p id="nfcStatus" style="font-weight: bold;"></p>
+
+                <input type="text" id="nfcInput" style="opacity:0; position:absolute; left:-9999px;">
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    // URL DE TU APP SCRIPT (ACTUALIZADA)
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxiCLevMwRTPrpErQJxJ4yE2TtlH7cHPW4RChAxUwJqRs2_DUgP-IwYS_9atS_NLG9krg/exec';
+
+    let socios = [];
+    let currentTab = 'listado';
+
+    // --- SEGURIDAD ---
+    function checkLogin() {
+        const pass = document.getElementById('passInput').value;
+        if (pass === "admin") {
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('app').style.display = 'flex';
+            fetchData();
+        } else {
+            alert("Contraseña incorrecta");
+        }
+    }
+
+    // --- CARGAR DATOS (Lectura directa del Script) ---
+ async function fetchData() {
+    const tbody = document.getElementById('tableBody');
+    if(socios.length === 0) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center">Cargando datos...</td></tr>';
+
+    try {
+        const response = await fetch(API_URL);
+        const data = await response.json(); 
+        
+        // Mapeamos los datos asegurando que cada columna va a su sitio
+        socios = data.map(row => ({
+            id: String(row[0]).trim(),         // Columna A
+            nombre: row[1] || "",               // Columna B
+            apellidos: row[2] || "",            // Columna C
+            renovado: row[3] || "NO",           // Columna D
+            nacimiento: formatFecha(row[4]),    // Columna E
+            direccion: row[5] || "",            // Columna F
+            email: row[6] || ""                 // Columna G
+        }));
+
+        renderTable();
+        updateNextID();
+
+    } catch (error) {
+        console.error(error);
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:red">Error al leer los datos del Excel</td></tr>';
+    }
+}
+
+// Función auxiliar para que la fecha no salga como un código raro
+function formatFecha(rawDate) {
+    if (!rawDate) return "-";
+    const d = new Date(rawDate);
+    if (isNaN(d.getTime())) return rawDate; // Si ya es texto, lo deja tal cual
+    return d.toLocaleDateString('es-ES');
+}
+
+    // --- RENDERIZAR TABLA ---
+    function renderTable() {
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = '';
+
+        if(socios.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center">No hay socios registrados</td></tr>';
+            return;
+        }
+
+        socios.forEach(s => {
+            const isRenewed = String(s.renovado).toUpperCase().trim() === 'SI';
+            const tr = document.createElement('tr');
+            
+            tr.innerHTML = `
+                <td><strong>${s.id}</strong></td>
+                <td>${s.nombre} ${s.apellidos}</td>
+                <td><span class="badge ${isRenewed ? 'bg-si' : 'bg-no'}">${isRenewed ? 'SI' : 'NO'}</span></td>
+                <td>
+                    ${isRenewed 
+                        ? '✅ Pagado' 
+                        : `<button class="btn btn-success btn-sm" onclick="renovarSocio('${s.id}')">Renovar 2026</button>`}
+                </td>
+                <td>${s.nacimiento}</td>
+                <td>${s.direccion}</td>
+                <td>${s.email}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    // --- ACCIONES (REGISTRO Y RENOVACIÓN) ---
+    
+    async function registrarSocio() {
+        const payload = {
+            id: document.getElementById('regID').value,
+            nombre: document.getElementById('regNombre').value,
+            apellidos: document.getElementById('regApellidos').value,
+            nacimiento: document.getElementById('regNacimiento').value,
+            direccion: document.getElementById('regDireccion').value,
+            email: document.getElementById('regEmail').value
+        };
+
+        if(!payload.nombre || !payload.id) return alert("Faltan datos obligatorios");
+
+        const btn = document.getElementById('btnRegistrar');
+        btn.disabled = true; btn.innerText = "Guardando...";
+
+        await sendData(payload); // Enviamos los datos
+        
+        // Limpiamos formulario
+        document.querySelectorAll('#registro input').forEach(i => i.value = '');
+        btn.disabled = false; btn.innerText = "GUARDAR EN BASE DE DATOS";
+        switchTab('listado');
+    }
+
+    async function renovarSocio(id) {
+        if(!confirm(`¿Confirmar pago de cuota para el socio ${id}?`)) return;
+        
+        // Feedback visual inmediato
+        const botones = document.querySelectorAll('button');
+        botones.forEach(b => b.disabled = true);
+        
+        await sendData({ action: 'updateRenovacion', id: id });
+        
+        botones.forEach(b => b.disabled = false);
+    }
+
+    async function sendData(jsonData) {
+        try {
+            await fetch(API_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(jsonData)
+            });
+            
+            // Pausa de seguridad para dar tiempo a Google
+            setTimeout(() => {
+                fetchData(); // Recarga los datos reales
+                alert("¡Datos actualizados correctamente!");
+            }, 1500);
+            
+        } catch (e) {
+            alert("Error de comunicación con Google");
+        }
+    }
+
+    // --- INTERFAZ Y UTILS ---
+
+    function switchTab(tabId) {
+        currentTab = tabId;
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+        
+        document.getElementById(tabId).classList.add('active');
+        document.getElementById('nav-'+tabId).classList.add('active');
+
+        if(tabId === 'nfc') {
+            setTimeout(() => document.getElementById('nfcInput').focus(), 100);
+        }
+    }
+
+    function updateNextID() {
+        const nextNum = socios.length + 1;
+        document.getElementById('regID').value = "#" + String(nextNum).padStart(3, '0');
+    }
+
+    function formatFecha(rawDate) {
+        if (!rawDate) return "";
+        const d = new Date(rawDate);
+        if (isNaN(d.getTime())) return rawDate;
+        return d.toLocaleDateString('es-ES');
+    }
+
+    // --- LÓGICA NFC ---
+    document.getElementById('nfcInput').addEventListener('keypress', (e) => {
+        if(e.key === 'Enter') {
+            const idEscaneado = e.target.value.trim();
+            e.target.value = ''; 
+            procesarNFC(idEscaneado);
+        }
+    });
+
+    document.addEventListener('click', (e) => {
+        if(currentTab === 'nfc' && e.target.tagName !== 'BUTTON') {
+            document.getElementById('nfcInput').focus();
+        }
+    });
+
+    function procesarNFC(id) {
+        const socio = socios.find(s => s.id === id);
+        const icon = document.getElementById('scannerIcon');
+        const nameDisplay = document.getElementById('nfcName');
+        const statusDisplay = document.getElementById('nfcStatus');
+
+        if (socio) {
+            nameDisplay.innerText = `${socio.nombre} ${socio.apellidos}`;
+            const isOk = String(socio.renovado).toUpperCase().trim() === 'SI';
+            
+            if (isOk) {
+                icon.className = "scanner-status scanner-ok";
+                icon.innerText = "✅";
+                statusDisplay.innerText = "ACCESO PERMITIDO";
+                statusDisplay.style.color = "var(--success)";
+            } else {
+                icon.className = "scanner-status scanner-error";
+                icon.innerText = "⛔";
+                statusDisplay.innerText = "CUOTA PENDIENTE";
+                statusDisplay.style.color = "var(--danger)";
+            }
+        } else {
+            icon.className = "scanner-status scanner-error";
+            icon.innerText = "❓";
+            nameDisplay.innerText = "Desconocido";
+            statusDisplay.innerText = `ID: ${id} no encontrado`;
+            statusDisplay.style.color = "var(--dark)";
+        }
+
+        setTimeout(() => {
+            icon.className = "scanner-status";
+            icon.innerText = "📡";
+            nameDisplay.innerText = "Esperando...";
+            statusDisplay.innerText = "";
+        }, 3000);
+    }
+</script>
+</body>
+</html>
